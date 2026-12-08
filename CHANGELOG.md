@@ -1,5 +1,11 @@
 # @journeyapps/wa-sqlite
 
+## 2.0.11
+
+### Patch Changes
+
+- 90dc175: Update PowerSync SQLite core extension to 0.5.5.
+
 ## 2.0.10
 
 ### Patch Changes
