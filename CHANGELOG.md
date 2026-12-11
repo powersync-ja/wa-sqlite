@@ -1,5 +1,11 @@
 # @journeyapps/wa-sqlite
 
+## 2.0.12
+
+### Patch Changes
+
+- 02a02d7: Fix the JSPI distribution build missing the PowerSync core extension.
+
 ## 2.0.11
 
 ### Patch Changes
