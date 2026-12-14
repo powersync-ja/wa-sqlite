@@ -477,13 +477,18 @@ export class IDBBatchAtomicVFS extends WebLocksMixin(FacadeVFS) {
   async jUnlock(fileId, lockType) {
     let failed = false;
     if (lockType === VFS.SQLITE_LOCK_NONE) {
+      const file = this.mapIdToFile.get(fileId);
       try {
-        const file = this.mapIdToFile.get(fileId);
         await this.#idb.sync(file.synchronous === 'full');
       } catch (e) {
         this.lastError = e;
         this.#idb.reset();
         failed = true;
+      }
+      if (file) {
+        file.rollback = null;
+        file.changedPages.clear();
+        file.needsMetadataSync = false;
       }
     }
 

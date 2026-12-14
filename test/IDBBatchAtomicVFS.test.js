@@ -125,6 +125,63 @@ describe(CONFIG, function() {
     await vfs.close();
     await idbX(indexedDB.deleteDatabase(name));
   });
+
+  it('should clear write state when the lock is released', async function() {
+    const name = 'test-failed-write';
+    await idbX(indexedDB.deleteDatabase(name));
+
+    const module = await SQLiteESMFactory();
+    const sqlite3 = SQLite.Factory(module);
+    const vfs = await IDBBatchAtomicVFS.create(name, module);
+    // @ts-ignore
+    sqlite3.vfs_register(vfs, false);
+    const db = await sqlite3.open_v2('demo', undefined, name);
+
+    await sqlite3.exec(db, `
+      CREATE TABLE t(id INTEGER PRIMARY KEY, v TEXT);
+      WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 300)
+        INSERT INTO t SELECT i, printf('%0600d', i) FROM n;
+      PRAGMA cache_size=4;
+      BEGIN;
+    `);
+
+    const { put, get } = IDBObjectStore.prototype;
+    let puts = 0;
+    IDBObjectStore.prototype.put = function(...args) {
+      if (++puts > 25) throw new DOMException('test', 'UnknownError');
+      return put.apply(this, args);
+    };
+    IDBObjectStore.prototype.get = function(...args) {
+      if (puts > 25) throw new DOMException('test', 'UnknownError');
+      return get.apply(this, args);
+    };
+    let failed = false;
+    try {
+      await sqlite3.exec(db, `UPDATE t SET v = v || 'y'`);
+    } catch {
+      failed = true;
+    } finally {
+      IDBObjectStore.prototype.put = put;
+      IDBObjectStore.prototype.get = get;
+    }
+    expect(failed).toBeTrue();
+
+    for (const file of vfs.mapIdToFile.values()) {
+      expect(file.rollback).toBeFalsy();
+      expect(file.changedPages.size).toBe(0);
+    }
+
+    const rows = [];
+    await sqlite3.exec(db, `
+      PRAGMA integrity_check;
+      SELECT count(*), sum(length(v)) FROM t;
+    `, row => rows.push(row[0]));
+    expect(rows).toEqual(['ok', 300]);
+
+    await sqlite3.close(db);
+    await vfs.close();
+    await idbX(indexedDB.deleteDatabase(name));
+  });
 });
 
 /**
